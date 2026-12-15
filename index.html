@@ -450,6 +450,9 @@
           <p class="text-xs text-slate-500 mt-0.5">可隨時開啟已儲存的專案繼續編輯、切換 V1/V2 階段、更新進度狀態或匯出備份。</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <button onclick="exportFilteredProjectsCSV()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition">
+            📊 匯出區間報表 (CSV)
+          </button>
           <button onclick="exportAllProjectsJSON()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 transition">
             📤 匯出備份
           </button>
@@ -461,28 +464,44 @@
         </div>
       </div>
 
-      <div class="px-6 py-3 border-b border-slate-200 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-        <input id="lib-search" type="text" placeholder="搜尋專案名稱或客戶..."
-          class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-indigo-500"
-          oninput="renderProjectLibrary()" />
-        <select id="lib-filter-mode" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
-          <option value="all">全部模式</option>
-          <option value="direct">直客版</option>
-          <option value="agency">代理商版</option>
-        </select>
-        <select id="lib-filter-stage" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
-          <option value="all">全部階段</option>
-          <option value="v1">V1 初估</option>
-          <option value="v2">V2 確切成本</option>
-        </select>
-        <select id="lib-filter-status" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
-          <option value="all">全部狀態</option>
-          <option value="初估討論中">初估討論中</option>
-          <option value="待委外報價">待委外報價</option>
-          <option value="已報價給客戶">已報價給客戶</option>
-          <option value="已成交/簽約">已成交/簽約</option>
-          <option value="結案/歸檔">結案/歸檔</option>
-        </select>
+      <div class="px-6 py-3 border-b border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <input id="lib-search" type="text" placeholder="搜尋專案名稱或客戶..."
+            class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+            oninput="renderProjectLibrary()" />
+          <select id="lib-filter-mode" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
+            <option value="all">全部模式</option>
+            <option value="direct">直客版</option>
+            <option value="agency">代理商版</option>
+          </select>
+          <select id="lib-filter-stage" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
+            <option value="all">全部階段</option>
+            <option value="v1">V1 初估</option>
+            <option value="v2">V2 確切成本</option>
+          </select>
+          <select id="lib-filter-status" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
+            <option value="all">全部狀態</option>
+            <option value="初估討論中">初估討論中</option>
+            <option value="待委外報價">待委外報價</option>
+            <option value="已報價給客戶">已報價給客戶</option>
+            <option value="已成交/簽約">已成交/簽約</option>
+            <option value="結案/歸檔">結案/歸檔</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <span class="font-semibold text-slate-600 whitespace-nowrap">📅 走期區間篩選：</span>
+          <input id="lib-filter-start" type="date"
+            class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+            onchange="renderProjectLibrary()" />
+          <span class="text-slate-400">～</span>
+          <input id="lib-filter-end" type="date"
+            class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+            onchange="renderProjectLibrary()" />
+          <button onclick="clearProjectLibraryDateFilter()" class="px-2.5 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-300 font-medium transition">
+            清除日期
+          </button>
+          <span id="lib-filter-summary" class="ml-auto text-[11px] font-semibold text-emerald-700 tabular-nums"></span>
+        </div>
       </div>
 
       <div class="flex-1 overflow-auto">
@@ -490,6 +509,7 @@
           <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 sticky top-0 whitespace-nowrap">
             <tr>
               <th class="py-2.5 px-4">專案名稱 / 客戶</th>
+              <th class="py-2.5 px-3">走期</th>
               <th class="py-2.5 px-3">模式 / 階段</th>
               <th class="py-2.5 px-3 w-36">狀態</th>
               <th class="py-2.5 px-3 text-right">專案價 (含稅)</th>
