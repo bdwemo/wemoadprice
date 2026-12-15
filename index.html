@@ -40,6 +40,32 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
 
+  <!-- MODAL: TEAM PASSCODE LOCK -->
+  <div id="modal-passcode-lock"
+    class="fixed inset-0 bg-slate-900/85 backdrop-blur-md z-[200] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-5 text-center">
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold text-2xl mx-auto shadow-md">
+        🔒
+      </div>
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">WeMo 廣告報價協作平台</h2>
+        <p class="text-xs text-slate-500 mt-1">本平台包含內部成本與毛利資料，請輸入團隊通關密碼以進入。</p>
+      </div>
+      <form onsubmit="event.preventDefault(); submitTeamPasscode();" class="space-y-3 text-left">
+        <div>
+          <input id="input-team-passcode" type="password" autocomplete="current-password" placeholder="請輸入團隊通關密碼..."
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none text-center tracking-widest font-semibold" />
+        </div>
+        <div id="passcode-error-msg" class="hidden text-xs font-semibold text-rose-600 text-center">密碼錯誤，請重新輸入</div>
+        <button id="btn-submit-passcode" type="submit"
+          class="w-full py-2.5 text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition">
+          🔓 解鎖進入平台
+        </button>
+      </form>
+      <p class="text-[11px] text-slate-400">驗證成功後本裝置將自動記住，免重複輸入。</p>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none no-print"></div>
 
