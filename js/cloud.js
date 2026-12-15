@@ -417,7 +417,6 @@ export function getFilteredProjects() {
   const q = (document.getElementById('lib-search')?.value || '').trim().toLowerCase();
   const fMode = document.getElementById('lib-filter-mode')?.value || 'all';
   const fStage = document.getElementById('lib-filter-stage')?.value || 'all';
-  const fStatus = document.getElementById('lib-filter-status')?.value || 'all';
   const fStart = (document.getElementById('lib-filter-start')?.value || '').trim();
   const fEnd = (document.getElementById('lib-filter-end')?.value || '').trim();
 
@@ -425,7 +424,6 @@ export function getFilteredProjects() {
     if (q && !(p.projectName || '').toLowerCase().includes(q) && !(p.clientName || '').toLowerCase().includes(q)) return false;
     if (fMode !== 'all' && p.mode !== fMode) return false;
     if (fStage !== 'all' && p.stage !== fStage) return false;
-    if (fStatus !== 'all' && p.status !== fStatus) return false;
     if (fStart || fEnd) {
       const { start, end } = getProjectSchedule(p);
       const effStart = start || end;
@@ -462,7 +460,7 @@ export function exportFilteredProjectsCSV() {
     ['WeMo 廣告專案區間報表', `篩選走期：${rangeLabel}`, `匯出時間：${new Date().toLocaleString('zh-TW')}`, `共 ${filtered.length} 筆專案`],
     [],
     [
-      '專案名稱', '客戶 / 代理商', '模式', '階段', '狀態',
+      '專案名稱', '客戶 / 代理商', '模式', '階段',
       '走期開始', '走期結束',
       '專案價 (含稅)', '專案價 (未稅)', 'WeMo 實際開票 (未稅)',
       '預估成本 (V1)', '實際成本 (V2)', '採用成本',
@@ -490,7 +488,6 @@ export function exportFilteredProjectsCSV() {
       p.clientName || '',
       p.mode === 'agency' ? '代理商版' : '直客版',
       stageStr,
-      p.status || '',
       start,
       end,
       m.priceTaxed,
@@ -511,7 +508,7 @@ export function exportFilteredProjectsCSV() {
   const avgMargin = sumRevBase > 0 ? (sumGp / sumRevBase) * 100 : 0;
   rows.push([]);
   rows.push([
-    `合計（共 ${filtered.length} 筆）`, '', '', '', '', '', '',
+    `合計（共 ${filtered.length} 筆）`, '', '', '', '', '',
     sumTaxed, sumUntaxed, sumWemoInv,
     '', '', sumCost,
     sumGp, '', '', `${fmtDec(avgMargin, 1)}%`,
@@ -544,12 +541,11 @@ export function renderProjectLibrary() {
   const tbody = document.getElementById('project-library-tbody');
   if (!tbody) return;
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="py-12 text-center text-slate-400">目前沒有符合條件的已存專案，請調整篩選條件或點擊右上角「💾 儲存專案」！</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="py-12 text-center text-slate-400">目前沒有符合條件的已存專案，請調整篩選條件或點擊右上角「💾 儲存專案」！</td></tr>`;
     return;
   }
 
   const taxRate = (Number(ctx.appConfig.rules.split.taxRate) || 5) / 100;
-  const statuses = ['初估討論中', '待委外報價', '已報價給客戶', '已成交/簽約', '結案/歸檔'];
   tbody.innerHTML = filtered.map(p => {
     const isCurrent = ctx.state.id === p.id;
     const isV2 = p.stage === 'v2';
@@ -610,11 +606,6 @@ export function renderProjectLibrary() {
           })()}
         </td>
         <td class="py-3 px-3 whitespace-nowrap"><div class="flex items-center gap-1">${modeTag}${stageTag}</div></td>
-        <td class="py-3 px-3">
-          <select class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-medium outline-none" onchange="updateSavedProjectStatus('${p.id}', this.value)">
-            ${statuses.map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
-        </td>
         <td class="py-3 px-3 text-right whitespace-nowrap">
           <div class="font-bold text-slate-900">$${fmt(priceTaxed)}</div>
           <div class="text-[10px] text-slate-400">未稅 $${fmt(priceUntaxed)}</div>
