@@ -41,11 +41,57 @@ export function loadLocalCache() {
   } catch { /* ignore */ }
 }
 
+export function showPasscodeLockModal(showError = false) {
+  const m = document.getElementById('modal-passcode-lock');
+  const errEl = document.getElementById('passcode-error-msg');
+  const inp = document.getElementById('input-team-passcode');
+  if (errEl) errEl.classList.toggle('hidden', !showError);
+  if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+  if (inp) setTimeout(() => inp.focus(), 50);
+}
+
+export function hidePasscodeLockModal() {
+  const m = document.getElementById('modal-passcode-lock');
+  if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+export async function submitTeamPasscode() {
+  const inp = document.getElementById('input-team-passcode');
+  const btn = document.getElementById('btn-submit-passcode');
+  const errEl = document.getElementById('passcode-error-msg');
+  const code = (inp?.value || '').trim();
+  if (!code) {
+    if (errEl) { errEl.textContent = '請輸入通關密碼'; errEl.classList.remove('hidden'); }
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '驗證中...'; }
+  if (errEl) errEl.classList.add('hidden');
+  try {
+    lsSet(LS_KEYS.passcode, code);
+    const data = await gasGetAll(ctx.gasWebAppUrl);
+    if (data && data.authRequired) {
+      lsRemove(LS_KEYS.passcode);
+      if (errEl) { errEl.textContent = '密碼錯誤，請重新輸入'; errEl.classList.remove('hidden'); }
+      if (inp) { inp.value = ''; inp.focus(); }
+      return;
+    }
+    hidePasscodeLockModal();
+    await syncFromGoogleSheet(false);
+    showToast('🔓 驗證成功，歡迎進入 WeMo 廣告報價平台！', 'success');
+  } catch (err) {
+    console.warn('Passcode verify error:', err);
+    if (errEl) { errEl.textContent = '連線驗證失敗，請稍後再試'; errEl.classList.remove('hidden'); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔓 解鎖進入平台'; }
+  }
+}
+
 export async function gasGetAll(targetUrl) {
   const url = targetUrl || ctx.gasWebAppUrl;
   if (!url) throw new Error('尚未設定網址');
   const sep = url.includes('?') ? '&' : '?';
-  const resp = await fetch(`${url}${sep}action=getAll&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+  const passcode = encodeURIComponent((lsGet(LS_KEYS.passcode) || '').trim());
+  const resp = await fetch(`${url}${sep}action=getAll&passcode=${passcode}&t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const data = await resp.json();
   if (!data || !data.ok) throw new Error(data?.error || '回應格式異常');
@@ -54,14 +100,19 @@ export async function gasGetAll(targetUrl) {
 
 export async function gasPost(action, payload) {
   if (!ctx.gasWebAppUrl) return null;
+  const passcode = (lsGet(LS_KEYS.passcode) || '').trim();
   const resp = await fetch(ctx.gasWebAppUrl, {
     method: 'POST',
     redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, ...payload }),
+    body: JSON.stringify({ action, passcode, ...payload }),
   });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const data = await resp.json();
+  if (data && data.authRequired) {
+    showPasscodeLockModal(false);
+    throw new Error('需要團隊通關密碼');
+  }
   if (!data || !data.ok) throw new Error(data?.error || '寫入失敗');
   ctx.lastSyncTime = new Date();
   updateCloudModalStatus();
@@ -132,6 +183,12 @@ export async function syncFromGoogleSheet(showNotify = false) {
   try {
     updateSyncBadge('☁️ 同步中...', 'loading');
     const data = await gasGetAll(ctx.gasWebAppUrl);
+    if (data && data.authRequired) {
+      updateSyncBadge('🔒 請輸入通關密碼', 'local');
+      showPasscodeLockModal(false);
+      return false;
+    }
+    hidePasscodeLockModal();
     ctx.isGasConnected = true;
     ctx.isGasAiEnabled = Boolean(data.aiEnabled);
     ctx.lastSyncTime = new Date();
@@ -903,7 +960,8 @@ async function uploadAttachmentToCloud(fileId, fullRec) {
         markDirty();
         renderProjectAttachmentsBar();
       }
-      showToast(`☁️ 「${fullRec.name}」已同步至雲端，其他帳號可檢視（請記得儲存專案）`, 'success');
+      await saveCurrentProject(false);
+      showToast(`☁️ 「${fullRec.name}」已同步至雲端並自動儲存專案！`, 'success');
     }
   } catch (err) {
     console.warn('Cloud file upload failed:', err);

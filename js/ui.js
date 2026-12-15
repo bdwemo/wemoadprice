@@ -12,7 +12,7 @@ import {
   exportInternalCSV, exportExternalCSV, copyVendorQuoteCommeetNote,
 } from './calc.js';
 import {
-  initCloudStorage, saveConfig, syncFromGoogleSheet,
+  initCloudStorage, saveConfig, syncFromGoogleSheet, submitTeamPasscode,
   openCloudSyncModal, closeCloudSyncModal, saveAndTestGasUrl, disconnectGasUrl, copyGasScriptCode,
   openProjectLibrary, closeProjectLibrary, renderProjectLibrary,
   saveCurrentProject, requestNewProject, openProjectForEdit,
@@ -691,7 +691,7 @@ ctx.renderAll = renderAll;
 ctx.updateAiRouteBadge = updateAiRouteBadge;
 
 Object.assign(window, {
-  openCloudSyncModal, closeCloudSyncModal, saveAndTestGasUrl, syncFromGoogleSheet, disconnectGasUrl, copyGasScriptCode,
+  openCloudSyncModal, closeCloudSyncModal, saveAndTestGasUrl, syncFromGoogleSheet, disconnectGasUrl, copyGasScriptCode, submitTeamPasscode,
   openUpdateGuideModal, closeUpdateGuideModal,
   openProjectLibrary, closeProjectLibrary, renderProjectLibrary,
   saveCurrentProject, requestNewProject, openProjectForEdit,
