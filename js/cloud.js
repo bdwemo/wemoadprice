@@ -730,6 +730,38 @@ async function deleteLocalFile(fileId) {
   } catch { /* ignore */ }
 }
 
+async function uploadAttachmentToCloud(fileId, fullRec) {
+  if (!ctx.isGasConnected || !ctx.gasWebAppUrl) return;
+  const base64 = String(fullRec.dataUrl || '').includes(',') ? fullRec.dataUrl.split(',')[1] : '';
+  if (!base64) return;
+  const att = (ctx.state.attachments || []).find(a => a.id === fileId);
+  if (att) { att.cloudStatus = 'uploading'; renderProjectAttachmentsBar(); }
+  try {
+    const res = await gasPost('uploadFile', {
+      name: fullRec.name,
+      mimeType: fullRec.mimeType,
+      base64,
+      projectName: ctx.state.projectName || '未命名專案',
+    });
+    if (res && res.driveFileId) {
+      const target = (ctx.state.attachments || []).find(a => a.id === fileId);
+      if (target) {
+        target.driveFileId = res.driveFileId;
+        target.driveUrl = res.driveUrl || '';
+        target.cloudStatus = 'synced';
+        markDirty();
+        renderProjectAttachmentsBar();
+      }
+      showToast(`☁️ 「${fullRec.name}」已同步至雲端，其他帳號可檢視（請記得儲存專案）`, 'success');
+    }
+  } catch (err) {
+    console.warn('Cloud file upload failed:', err);
+    const target = (ctx.state.attachments || []).find(a => a.id === fileId);
+    if (target) { target.cloudStatus = 'local'; renderProjectAttachmentsBar(); }
+    showToast(`「${fullRec.name}」雲端上傳失敗，目前僅暫存於本機（請確認 Apps Script 已更新並授權 Drive）`, 'warning');
+  }
+}
+
 export function registerProjectAttachment(fileObj, category = '附件') {
   if (!fileObj || !fileObj.dataUrl) return null;
   if (!Array.isArray(ctx.state.attachments)) ctx.state.attachments = [];
@@ -745,12 +777,24 @@ export function registerProjectAttachment(fileObj, category = '附件') {
   };
   saveLocalFile(fullRec);
 
-  const meta = { id: fileId, name: fullRec.name, mimeType: fullRec.mimeType, category, uploadedAt };
+  const meta = {
+    id: fileId,
+    name: fullRec.name,
+    mimeType: fullRec.mimeType,
+    category,
+    uploadedAt,
+    driveFileId: fileObj.driveFileId || null,
+    driveUrl: fileObj.driveUrl || '',
+    cloudStatus: fileObj.driveFileId ? 'synced' : (ctx.isGasConnected ? 'uploading' : 'local'),
+  };
   const existingIdx = ctx.state.attachments.findIndex(a => a.id === fileId);
   if (existingIdx >= 0) ctx.state.attachments[existingIdx] = meta;
   else ctx.state.attachments.push(meta);
 
   renderProjectAttachmentsBar();
+  if (!meta.driveFileId && ctx.isGasConnected && ctx.gasWebAppUrl) {
+    uploadAttachmentToCloud(fileId, fullRec);
+  }
   return fileId;
 }
 
@@ -804,10 +848,13 @@ export function renderProjectAttachmentsBar() {
     const isPdf = att.mimeType === 'application/pdf' || String(att.name || '').toLowerCase().endsWith('.pdf');
     const icon = isPdf ? '📑' : '🖼️';
     const catTag = att.category ? `<span class="text-[10px] text-slate-500">[${escapeHtml(att.category)}]</span>` : '';
+    const cloudIcon = att.driveFileId
+      ? `<span title="已同步至雲端，其他帳號可檢視">☁️</span>`
+      : (att.cloudStatus === 'uploading' ? `<span title="上傳雲端中..." class="animate-pulse">⏳</span>` : '');
     return `
-      <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50/80 border border-blue-200 text-[11px] max-w-[260px]">
-        <button type="button" onclick="openFileViewer('${att.id}', '${escapeHtml(att.name)}')" class="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold truncate cursor-pointer" title="點擊檢視原檔">
-          <span>${icon}</span>${catTag}<span class="underline truncate">${escapeHtml(att.name)}</span>
+      <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50/80 border border-blue-200 text-[11px] max-w-[280px]">
+        <button type="button" onclick="openFileViewer('${att.id}', '${escapeHtml(att.name)}')" class="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold truncate cursor-pointer" title="點擊於平台內檢視原檔">
+          <span>${icon}</span>${cloudIcon}${catTag}<span class="underline truncate">${escapeHtml(att.name)}</span>
         </button>
         <button type="button" onclick="removeProjectAttachment('${att.id}')" class="text-slate-400 hover:text-rose-600 font-bold pl-0.5 leading-none" title="移除此檔案">&times;</button>
       </span>
@@ -923,7 +970,7 @@ export function showFileInViewer(fileObj) {
 
   if (metaEl) {
     const timeStr = fileObj.uploadedAt ? new Date(fileObj.uploadedAt).toLocaleString('zh-TW') : '剛才';
-    metaEl.textContent = `上傳時間：${timeStr} ｜ 純本機檢視（免連 Google Drive 或雲端授權）`;
+    metaEl.textContent = `上傳時間：${timeStr} ｜ 平台內建檢視器（已支援雲端跨帳號同步檢視）`;
   }
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -933,19 +980,56 @@ export async function openFileViewer(fileId, fallbackName = '') {
   const fileObj = await getLocalFile(fileId);
   if (fileObj && fileObj.dataUrl) { showFileInViewer(fileObj); return; }
 
-  revokeCurrentViewerBlob();
-  ctx.currentViewerFile = null;
+  const meta = (ctx.state.attachments || []).find(a => a.id === fileId);
   const modal = document.getElementById('modal-file-viewer');
   const titleEl = document.getElementById('file-viewer-title');
   const catEl = document.getElementById('file-viewer-category');
   const bodyEl = document.getElementById('file-viewer-body');
   if (!modal || !bodyEl) return;
 
-  const meta = (ctx.state.attachments || []).find(a => a.id === fileId);
-  if (titleEl) titleEl.textContent = meta?.name || fallbackName || '找不到本機原檔';
-  if (catEl) catEl.textContent = meta?.category || '本機快取提示';
+  if (meta?.driveFileId && ctx.isGasConnected && ctx.gasWebAppUrl) {
+    revokeCurrentViewerBlob();
+    ctx.currentViewerFile = null;
+    if (titleEl) titleEl.textContent = meta.name || fallbackName || '載入雲端檔案中...';
+    if (catEl) catEl.textContent = meta.category || '雲端檔案';
+    ['btn-file-viewer-zoom', 'btn-file-viewer-newtab', 'btn-file-viewer-download'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    bodyEl.className = 'flex-1 overflow-auto bg-slate-100/90 p-4 flex items-center justify-center min-h-[340px]';
+    bodyEl.innerHTML = `<div class="flex flex-col items-center justify-center gap-3 py-12 text-slate-600 text-xs font-semibold"><svg class="animate-spin h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span>正在從雲端讀取「${escapeHtml(meta.name)}」...</span></div>`;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    try {
+      const res = await gasPost('getFile', { driveFileId: meta.driveFileId });
+      if (res && res.base64) {
+        const mimeType = res.mimeType || meta.mimeType || 'application/octet-stream';
+        const dataUrl = `data:${mimeType};base64,${res.base64}`;
+        const cloudRec = {
+          id: fileId,
+          name: meta.name || res.name || fallbackName,
+          mimeType,
+          dataUrl,
+          category: meta.category || '雲端附件',
+          uploadedAt: meta.uploadedAt,
+          driveFileId: meta.driveFileId,
+        };
+        await saveLocalFile(cloudRec);
+        showFileInViewer(cloudRec);
+        return;
+      }
+      throw new Error('雲端未回傳檔案內容');
+    } catch (err) {
+      console.warn('Cloud file fetch failed:', err);
+      bodyEl.innerHTML = `<div class="max-w-md text-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs"><div class="text-3xl">⚠️</div><div class="text-sm font-bold text-rose-700">無法從雲端載入此檔案</div><p class="text-slate-600">可能原因：檔案已被從 Google 雲端硬碟刪除，或 Apps Script 尚未授權 Drive 權限。</p></div>`;
+      return;
+    }
+  }
+
+  revokeCurrentViewerBlob();
+  ctx.currentViewerFile = null;
+  if (titleEl) titleEl.textContent = meta?.name || fallbackName || '找不到原檔';
+  if (catEl) catEl.textContent = meta?.category || '檔案提示';
   ['btn-file-viewer-zoom', 'btn-file-viewer-newtab', 'btn-file-viewer-download'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
-  bodyEl.innerHTML = `<div class="max-w-md text-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs"><div class="text-3xl">💻</div><div class="text-sm font-bold text-slate-900">此檔案僅保存在原上傳電腦的瀏覽器中</div><p class="text-slate-600 leading-relaxed">因為本功能採用<strong>免連雲端、免授權</strong>的純本機快取模式，若您更換電腦、無痕視窗或清除了瀏覽器資料，會無法直接讀取先前上傳的原圖。</p></div>`;
+  bodyEl.innerHTML = `<div class="max-w-md text-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs"><div class="text-3xl">💻</div><div class="text-sm font-bold text-slate-900">此檔案尚未同步至雲端</div><p class="text-slate-600 leading-relaxed">此檔案為舊版僅儲存在原上傳電腦的檔案。請在原電腦重新上傳並儲存專案，之後所有帳號即可跨裝置直接於平台內檢視。</p></div>`;
   modal.classList.remove('hidden');
   modal.classList.add('flex');
 }
