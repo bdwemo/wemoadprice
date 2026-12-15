@@ -1018,6 +1018,100 @@ export function downloadPafWordDoc() {
   }).join('');
 
   let bodyInnerHtml = '';
+
+  const agencyExtRowsHtml = pafData.items.map(it => {
+    const sub = Math.round((Number(it.qty) || 0) * (Number(it.extUnitCost) || 0));
+    return `<tr>
+      <td>${esc(it.name)}</td>
+      <td class="tc">${esc(it.category || '車體')}</td>
+      <td class="tr">${fmt(it.qty)}</td>
+      <td class="tr">NT$${fmt(it.extUnitCost || 0)}</td>
+      <td class="tr b">NT$${fmt(sub)}</td>
+    </tr>`;
+  }).join('');
+
+  const agencyIntRowsHtml = pafData.items.map(it => {
+    const sub = Math.round((Number(it.qty) || 0) * (Number(it.internalUnitCost) || 0));
+    return `<tr>
+      <td>${esc(it.name)}</td>
+      <td class="tc">${esc(it.category || '車體')}</td>
+      <td class="tr">${fmt(it.qty)}</td>
+      <td class="tr">NT$${fmt(it.internalUnitCost || 0)}</td>
+      <td class="tr b">NT$${fmt(sub)}</td>
+    </tr>`;
+  }).join('');
+
+  const agencyTablesHtml = `
+    <p class="tbl-label">對外</p>
+    <table class="paf-data-table">
+      <thead>
+        <tr><th>項目</th><th>渠道</th><th>數量</th><th>對外單價</th><th>小計</th></tr>
+      </thead>
+      <tbody>
+        ${agencyExtRowsHtml}
+        <tr class="sum-row"><td colspan="4" class="tr b">對外製作費總計（未稅）</td><td class="tr b">NT$${fmt(t.totalExtCost)}</td></tr>
+      </tbody>
+    </table>
+    <p class="tbl-label">對內</p>
+    <table class="paf-data-table">
+      <thead>
+        <tr><th>項目</th><th>渠道</th><th>數量</th><th>內部單價</th><th>小計</th></tr>
+      </thead>
+      <tbody>
+        ${agencyIntRowsHtml}
+        <tr class="sum-row"><td colspan="4" class="tr b">對內製作費總計（未稅）</td><td class="tr b">NT$${fmt(t.totalInternalCost)}</td></tr>
+      </tbody>
+    </table>
+  `;
+
+  const directRowsHtml = pafData.items.map(it => {
+    const listSub = Math.round((Number(it.qty) || 0) * (Number(it.unitListPrice) || 0));
+    const costSub = Math.round((Number(it.qty) || 0) * (Number(it.internalUnitCost) || 0));
+    return `<tr>
+      <td class="b">${esc(it.name)}</td>
+      <td class="tr">${fmt(it.qty)}</td>
+      <td class="tc">${esc(it.durationText)}</td>
+      <td class="tc">${esc(it.unit)}</td>
+      <td class="tr">$${fmt(it.unitListPrice)}</td>
+      <td class="tr">$${fmt(listSub)}</td>
+      <td class="tr">$${fmt(it.internalUnitCost)}</td>
+      <td class="tr">$${fmt(costSub)}</td>
+    </tr>`;
+  }).join('');
+
+  const directTableHtml = `
+    <table class="paf-data-table">
+      <thead>
+        <tr>
+          <th>項目</th><th>數量</th><th>走期</th><th>單位</th>
+          <th>單位牌價</th><th>各項牌價小計</th><th>內部單位成本</th><th>內部各項成本小計</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${directRowsHtml}
+        <tr class="b">
+          <td colspan="5">總計（未稅）</td>
+          <td class="tr strike">$${fmt(t.totalListPrice)}</td>
+          <td></td>
+          <td class="tr">$${fmt(t.totalInternalCost)}</td>
+        </tr>
+        <tr>
+          <td colspan="4">稅金</td>
+          <td class="tc b bg-amber">專案價(未稅)</td>
+          <td class="tr b bg-amber">$${fmt(t.projectPriceUntaxed)}</td>
+          <td class="tc b bg-gray">預估毛利率</td>
+          <td class="tr b bg-gray txt-green">${fmtDec(t.estMarginPct, 1)}%</td>
+        </tr>
+        <tr>
+          <td colspan="4"></td>
+          <td class="tc b bg-amber">專案價(含稅)</td>
+          <td class="tr b">$${fmt(t.projectPriceTaxed)}</td>
+          <td colspan="2"></td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+
   if (isAgency) {
     const marginPctRound = Math.round(t.projectMarginPct);
     bodyInnerHtml = `
@@ -1036,7 +1130,7 @@ export function downloadPafWordDoc() {
           <li class="li-lv2"><span class="hl"><b>專案毛利率 =$${fmt(t.projectGp)}/$${fmt(t.revUntaxed)}=${marginPctRound}%</b></span></li>
         </ul></li>
       </ul>
-      <div class="placeholder-box">【請貼上對外／對內收支明細結算表截圖】</div>
+      ${agencyTablesHtml}
       <p class="sheet-link-line">表單連結: <span class="placeholder-inline">【請補上 [業務] BD委刊出刊/業績結算表連結】</span></p>
       <ul class="ul-lv1"><li class="li-lv1">是否在年度預算規劃內：<span class="chip">是</span></li>
         <li class="li-lv1"><span class="hl">專案細節：</span><ol class="ol-detail">
@@ -1061,7 +1155,7 @@ export function downloadPafWordDoc() {
           <li class="li-lv2"><b>預估毛利率：${fmtDec(t.estMarginPct, 1)}%</b></li>
         </ul></li>
       </ul>
-      <div class="placeholder-box">【請貼上收支細節結算表截圖】</div>
+      ${directTableHtml}
       <p class="sheet-link-line">表格連結: <span class="placeholder-inline">【請補上 [業務] BD委刊出刊/業績結算表連結】</span></p>
       <ul class="ul-lv1"><li class="li-lv1">是否在年度預算規劃內：<span class="chip">是</span></li>
         <li class="li-lv1"><span class="hl">專案細節：</span><ol class="ol-detail">
@@ -1082,7 +1176,7 @@ export function downloadPafWordDoc() {
       </ul>`;
   }
 
-  const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>[PAF] ${esc(pafData.projectName)}</title><style>@page{size:A4;margin:2.54cm;}body{font-family:Arial,'Microsoft JhengHei',sans-serif;font-size:11pt;line-height:1.45;color:#000;}.paf-title{text-align:center;font-size:14pt;font-weight:bold;margin:0 0 12pt;}.paf-version{text-align:right;font-size:10.5pt;margin:0 0 18pt;}.meta-line{margin:0 0 3pt;}.chip{background:#e8eaed;padding:1pt 5pt;border-radius:3pt;}.hl{background:#fff2cc;}.placeholder-box{border:1pt dashed #cc0000;color:#cc0000;font-weight:bold;padding:18pt 10pt;text-align:center;margin:10pt 0;}.placeholder-inline{color:#cc0000;font-weight:bold;}.sheet-link-line{margin:2pt 0 2pt 68pt;}table.commeet-table{width:100%;border-collapse:collapse;margin-top:18pt;}table.commeet-table td{border:1pt solid #000;padding:10pt 16pt;}</style></head><body><p class="paf-title">[WeMo] Project Approval Form</p><p class="paf-version">版次：${esc(pafData.version)}</p><p class="meta-line">承辦單位：<span class="chip">${esc(pafData.department)}</span></p><p class="meta-line">承辦人：${esc(pafData.handler)}</p>${bodyInnerHtml}<table class="commeet-table"><tr><td><p style="text-align:center;font-weight:bold;">備註說明（請詳讀）</p><ol><li>檔案名稱最後會編輯成：[PAF] 專案名稱_EA20XXXXXX-XXX</li><li>請截圖此備註說明之上的內容放在COMMEET費用申請單第一個項目的附檔處</li><li>請將專案名稱、此張PAF網址、專案細節(黃底處)放到 COMMEET申請單中</li></ol></td></tr></table></body></html>`;
+  const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>[PAF] ${esc(pafData.projectName)}</title><style>@page{size:A4;margin:2.54cm;}body{font-family:Arial,'Microsoft JhengHei',sans-serif;font-size:11pt;line-height:1.45;color:#000;}.paf-title{text-align:center;font-size:14pt;font-weight:bold;margin:0 0 12pt;}.paf-version{text-align:right;font-size:10.5pt;margin:0 0 18pt;}.meta-line{margin:0 0 3pt;}.chip{background:#e8eaed;padding:1pt 5pt;border-radius:3pt;}.hl{background:#fff2cc;}.placeholder-box{border:1pt dashed #cc0000;color:#cc0000;font-weight:bold;padding:18pt 10pt;text-align:center;margin:10pt 0;}.placeholder-inline{color:#cc0000;font-weight:bold;}.sheet-link-line{margin:2pt 0 2pt 68pt;}table.commeet-table{width:100%;border-collapse:collapse;margin-top:18pt;}table.commeet-table td{border:1pt solid #000;padding:10pt 16pt;}p.tbl-label{display:inline-block;background:#fde047;font-weight:bold;padding:2pt 8pt;margin:8pt 0 0 0;border:1pt solid #64748b;border-bottom:none;font-size:10pt;}table.paf-data-table{width:100%;border-collapse:collapse;margin:0 0 10pt 0;font-size:9.5pt;}table.paf-data-table th{background:#f1f5f9;border:1pt solid #64748b;padding:4pt 5pt;text-align:center;font-weight:bold;}table.paf-data-table td{border:1pt solid #94a3b8;padding:4pt 5pt;vertical-align:middle;}table.paf-data-table tr.sum-row td{background:#f8fafc;}.tc{text-align:center;}.tr{text-align:right;}.b{font-weight:bold;}.strike{text-decoration:line-through;color:#64748b;}.bg-amber{background:#fef3c7;}.bg-gray{background:#f8fafc;}.txt-green{color:#047857;}</style></head><body><p class="paf-title">[WeMo] Project Approval Form</p><p class="paf-version">版次：${esc(pafData.version)}</p><p class="meta-line">承辦單位：<span class="chip">${esc(pafData.department)}</span></p><p class="meta-line">承辦人：${esc(pafData.handler)}</p>${bodyInnerHtml}<table class="commeet-table"><tr><td><p style="text-align:center;font-weight:bold;">備註說明（請詳讀）</p><ol><li>檔案名稱最後會編輯成：[PAF] 專案名稱_EA20XXXXXX-XXX</li><li>請截圖此備註說明之上的內容放在COMMEET費用申請單第一個項目的附檔處</li><li>請將專案名稱、此張PAF網址、專案細節(黃底處)放到 COMMEET申請單中</li></ol></td></tr></table></body></html>`;
 
   const safeProj = String(pafData.projectName || '專案').replace(/[\\/:*?"<>|]/g, '_');
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
