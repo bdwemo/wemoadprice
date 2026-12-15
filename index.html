@@ -465,7 +465,7 @@
       </div>
 
       <div class="px-6 py-3 border-b border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input id="lib-search" type="text" placeholder="搜尋專案名稱或客戶..."
             class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-indigo-500"
             oninput="renderProjectLibrary()" />
@@ -478,14 +478,6 @@
             <option value="all">全部階段</option>
             <option value="v1">V1 初估</option>
             <option value="v2">V2 確切成本</option>
-          </select>
-          <select id="lib-filter-status" class="px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" onchange="renderProjectLibrary()">
-            <option value="all">全部狀態</option>
-            <option value="初估討論中">初估討論中</option>
-            <option value="待委外報價">待委外報價</option>
-            <option value="已報價給客戶">已報價給客戶</option>
-            <option value="已成交/簽約">已成交/簽約</option>
-            <option value="結案/歸檔">結案/歸檔</option>
           </select>
         </div>
         <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -511,7 +503,6 @@
               <th class="py-2.5 px-4">專案名稱 / 客戶</th>
               <th class="py-2.5 px-3">走期</th>
               <th class="py-2.5 px-3">模式 / 階段</th>
-              <th class="py-2.5 px-3 w-36">狀態</th>
               <th class="py-2.5 px-3 text-right">專案價 (含稅)</th>
               <th class="py-2.5 px-3 text-right">預估成本 / 實際成本</th>
               <th class="py-2.5 px-3 text-right">預估毛利率 / 實際毛利率</th>
