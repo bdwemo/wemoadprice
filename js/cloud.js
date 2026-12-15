@@ -11,7 +11,7 @@ import {
   lsGet, lsSet, lsRemove, clone, fmt, fmtDec, escapeHtml,
   showToast, markDirty, updateHeaderStatusBar, syncItemsWithConfig, createBlankState,
 } from './state.js';
-import { calculateTotals } from './calc.js';
+import { calculateTotals, downloadCSV } from './calc.js';
 
 export function persistLocalCache() {
   lsSet(LS_KEYS.projects, JSON.stringify(ctx.savedProjects));
@@ -374,24 +374,177 @@ export function closeProjectLibrary() {
   if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
 }
 
-export function renderProjectLibrary() {
+function getProjectSchedule(p) {
+  const start = String(p.startDate || p.stateSnapshot?.startDate || '').trim();
+  const end = String(p.endDate || p.stateSnapshot?.endDate || '').trim();
+  return { start, end };
+}
+
+function getProjectMetricsForReport(p) {
+  const taxRate = (Number(ctx.appConfig.rules.split.taxRate) || 5) / 100;
+  const isV2 = p.stage === 'v2';
+  const priceUntaxed = Number(p.summary?.projectPrice || 0);
+  const priceTaxed = (p.summary?.projectPriceTaxed !== undefined && p.summary?.projectPriceTaxed !== null)
+    ? Number(p.summary.projectPriceTaxed)
+    : Math.round(priceUntaxed * (1 + taxRate));
+  const wemoInv = (p.summary?.wemoInv !== undefined && p.summary?.wemoInv !== null)
+    ? Number(p.summary.wemoInv)
+    : priceUntaxed;
+
+  const v1Snap = p.stateSnapshot?.v1Snapshot || null;
+  const estCost = (p.summary?.v1IntCost !== undefined && p.summary?.v1IntCost !== null)
+    ? Number(p.summary.v1IntCost)
+    : (v1Snap ? Number(v1Snap.totalIntCost || 0) : Number(p.summary?.totalIntCost || 0));
+  const actualCost = isV2
+    ? ((p.summary?.v2IntCost !== undefined && p.summary?.v2IntCost !== null) ? Number(p.summary.v2IntCost) : Number(p.summary?.totalIntCost || 0))
+    : null;
+  const adoptedCost = actualCost !== null ? actualCost : estCost;
+
+  const estMargin = (p.summary?.v1Margin !== undefined && p.summary?.v1Margin !== null)
+    ? Number(p.summary.v1Margin)
+    : (v1Snap ? Number(v1Snap.wemoMargin || 0) : Number(p.summary?.wemoMargin || 0));
+  const actualMargin = isV2
+    ? ((p.summary?.v2Margin !== undefined && p.summary?.v2Margin !== null) ? Number(p.summary.v2Margin) : Number(p.summary?.wemoMargin || 0))
+    : null;
+  const adoptedMargin = actualMargin !== null ? actualMargin : estMargin;
+  const revBase = p.mode === 'agency' ? wemoInv : priceUntaxed;
+  const grossProfit = Math.round(revBase - adoptedCost);
+
+  return { isV2, priceUntaxed, priceTaxed, wemoInv, estCost, actualCost, adoptedCost, estMargin, actualMargin, adoptedMargin, revBase, grossProfit };
+}
+
+export function getFilteredProjects() {
   const q = (document.getElementById('lib-search')?.value || '').trim().toLowerCase();
   const fMode = document.getElementById('lib-filter-mode')?.value || 'all';
   const fStage = document.getElementById('lib-filter-stage')?.value || 'all';
   const fStatus = document.getElementById('lib-filter-status')?.value || 'all';
+  const fStart = (document.getElementById('lib-filter-start')?.value || '').trim();
+  const fEnd = (document.getElementById('lib-filter-end')?.value || '').trim();
 
-  const filtered = ctx.savedProjects.filter(p => {
+  return ctx.savedProjects.filter(p => {
     if (q && !(p.projectName || '').toLowerCase().includes(q) && !(p.clientName || '').toLowerCase().includes(q)) return false;
     if (fMode !== 'all' && p.mode !== fMode) return false;
     if (fStage !== 'all' && p.stage !== fStage) return false;
     if (fStatus !== 'all' && p.status !== fStatus) return false;
+    if (fStart || fEnd) {
+      const { start, end } = getProjectSchedule(p);
+      const effStart = start || end;
+      const effEnd = end || start;
+      if (!effStart && !effEnd) return false;
+      if (fStart && effEnd < fStart) return false;
+      if (fEnd && effStart > fEnd) return false;
+    }
     return true;
   });
+}
+
+export function clearProjectLibraryDateFilter() {
+  const s = document.getElementById('lib-filter-start');
+  const e = document.getElementById('lib-filter-end');
+  if (s) s.value = '';
+  if (e) e.value = '';
+  renderProjectLibrary();
+}
+
+export function exportFilteredProjectsCSV() {
+  const filtered = getFilteredProjects();
+  if (filtered.length === 0) {
+    showToast('目前篩選條件下沒有可匯出的專案', 'warning');
+    return;
+  }
+  const fStart = (document.getElementById('lib-filter-start')?.value || '').trim();
+  const fEnd = (document.getElementById('lib-filter-end')?.value || '').trim();
+  const rangeLabel = (fStart || fEnd) ? `${fStart || '不限'}_${fEnd || '不限'}` : '全部區間';
+
+  let sumTaxed = 0, sumUntaxed = 0, sumWemoInv = 0, sumCost = 0, sumGp = 0, sumRevBase = 0;
+
+  const rows = [
+    ['WeMo 廣告專案區間報表', `篩選走期：${rangeLabel}`, `匯出時間：${new Date().toLocaleString('zh-TW')}`, `共 ${filtered.length} 筆專案`],
+    [],
+    [
+      '專案名稱', '客戶 / 代理商', '模式', '階段', '狀態',
+      '走期開始', '走期結束',
+      '專案價 (含稅)', '專案價 (未稅)', 'WeMo 實際開票 (未稅)',
+      '預估成本 (V1)', '實際成本 (V2)', '採用成本',
+      'WeMo 毛利', '預估毛利率 (V1)', '實際毛利率 (V2)', '目前毛利率',
+      '最後更新', '備註'
+    ],
+  ];
+
+  filtered.forEach(p => {
+    const { start, end } = getProjectSchedule(p);
+    const m = getProjectMetricsForReport(p);
+    sumTaxed += m.priceTaxed;
+    sumUntaxed += m.priceUntaxed;
+    sumWemoInv += m.wemoInv;
+    sumCost += m.adoptedCost;
+    sumGp += m.grossProfit;
+    sumRevBase += m.revBase;
+
+    const isFinal = Boolean(p.summary?.v2Finalized ?? p.stateSnapshot?.v2Finalized);
+    const stageStr = m.isV2 ? (isFinal ? 'V2 最終定案' : 'V2 報價蒐集中') : 'V1 初估';
+    const updatedStr = p.updatedAt ? new Date(p.updatedAt).toLocaleString('zh-TW') : '';
+
+    rows.push([
+      p.projectName || '未命名專案',
+      p.clientName || '',
+      p.mode === 'agency' ? '代理商版' : '直客版',
+      stageStr,
+      p.status || '',
+      start,
+      end,
+      m.priceTaxed,
+      m.priceUntaxed,
+      m.wemoInv,
+      m.estCost,
+      m.actualCost !== null ? m.actualCost : '',
+      m.adoptedCost,
+      m.grossProfit,
+      `${fmtDec(m.estMargin, 1)}%`,
+      m.actualMargin !== null ? `${fmtDec(m.actualMargin, 1)}%` : '',
+      `${fmtDec(m.adoptedMargin, 1)}%`,
+      updatedStr,
+      p.notes || '',
+    ]);
+  });
+
+  const avgMargin = sumRevBase > 0 ? (sumGp / sumRevBase) * 100 : 0;
+  rows.push([]);
+  rows.push([
+    `合計（共 ${filtered.length} 筆）`, '', '', '', '', '', '',
+    sumTaxed, sumUntaxed, sumWemoInv,
+    '', '', sumCost,
+    sumGp, '', '', `${fmtDec(avgMargin, 1)}%`,
+    '', ''
+  ]);
+
+  downloadCSV(`WeMo專案報表_${rangeLabel}_${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  showToast(`已匯出 ${filtered.length} 筆專案試算表報表 (CSV)！`, 'success');
+}
+
+export function renderProjectLibrary() {
+  const filtered = getFilteredProjects();
+  const sumEl = document.getElementById('lib-filter-summary');
+  if (sumEl) {
+    if (filtered.length > 0) {
+      let totTaxed = 0, totGp = 0, totRevBase = 0;
+      filtered.forEach(p => {
+        const m = getProjectMetricsForReport(p);
+        totTaxed += m.priceTaxed;
+        totGp += m.grossProfit;
+        totRevBase += m.revBase;
+      });
+      const avgM = totRevBase > 0 ? (totGp / totRevBase) * 100 : 0;
+      sumEl.textContent = `符合 ${filtered.length} 筆 ｜ 含稅總額 $${fmt(totTaxed)} ｜ 總毛利 $${fmt(totGp)}（整體毛利率 ${fmtDec(avgM, 1)}%）`;
+    } else {
+      sumEl.textContent = '符合 0 筆';
+    }
+  }
 
   const tbody = document.getElementById('project-library-tbody');
   if (!tbody) return;
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="py-12 text-center text-slate-400">目前沒有符合條件的已存專案，請點擊右上角「💾 儲存專案」建立第一筆專案！</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="py-12 text-center text-slate-400">目前沒有符合條件的已存專案，請調整篩選條件或點擊右上角「💾 儲存專案」！</td></tr>`;
     return;
   }
 
@@ -448,6 +601,13 @@ export function renderProjectLibrary() {
             ${isCurrent ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-emerald-600 text-white">編輯中</span>' : ''}
           </div>
           <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(p.clientName || '未填寫客戶')} ${p.notes ? '・' + escapeHtml(p.notes) : ''}</div>
+        </td>
+        <td class="py-3 px-3 whitespace-nowrap text-slate-600">
+          ${(() => {
+            const { start, end } = getProjectSchedule(p);
+            if (!start && !end) return '<span class="text-slate-400">未設定</span>';
+            return `<div class="font-medium">${escapeHtml(start || '—')}</div><div class="text-[10px] text-slate-400">～ ${escapeHtml(end || '—')}</div>`;
+          })()}
         </td>
         <td class="py-3 px-3 whitespace-nowrap"><div class="flex items-center gap-1">${modeTag}${stageTag}</div></td>
         <td class="py-3 px-3">
