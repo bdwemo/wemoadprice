@@ -10,3 +10,4 @@
 二，開新 Gemini 視窗並上傳檔案：點輸入框旁的「＋」上傳該 .js 檔，再貼上需求。
 
 三，覆蓋回 GitHub：把 Gemini 改好的檔案拖進 GitHub 對應資料夾覆蓋並按 Commit changes，等 1 分鐘網站與 Google Sites 就會自動更新。
+注意：因為要直接覆蓋，檔案名記得要是一樣的
