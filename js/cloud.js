@@ -375,8 +375,9 @@ export async function saveCurrentProject(saveAsNew = false) {
       wemoInv: Math.round(calc.wemoInv),
       wemoMargin: Number(calc.wemoMargin.toFixed(1)),
       totalIntCost: calc.totalIntCost,
-      v1IntCost: state.v1Snapshot ? Math.round(Number(state.v1Snapshot.totalIntCost) || 0) : calc.totalIntCost,
-      v2IntCost: state.stage === 'v2' ? calc.totalIntCost : null,
+      v1IntCost: (isV2 && state.v1Snapshot) ? Math.round(Number(state.v1Snapshot.totalIntCost) || 0) : calc.totalIntCost,
+      v1Margin: (isV2 && state.v1Snapshot) ? Number((Number(state.v1Snapshot.wemoMargin) || 0).toFixed(1)) : Number(calc.wemoMargin.toFixed(1)),
+      v2IntCost: isV2 ? calc.totalIntCost : null,
       v2Margin: isV2 ? Number(calc.wemoMargin.toFixed(1)) : null,
       v2Finalized: Boolean(state.v2Finalized),
       v2ExceptionApproved: Boolean(state.v2ExceptionApproved),
@@ -449,17 +450,21 @@ function getProjectMetricsForReport(p) {
     : priceUntaxed;
 
   const v1Snap = p.stateSnapshot?.v1Snapshot || null;
-  const estCost = (p.summary?.v1IntCost !== undefined && p.summary?.v1IntCost !== null)
-    ? Number(p.summary.v1IntCost)
-    : (v1Snap ? Number(v1Snap.totalIntCost || 0) : Number(p.summary?.totalIntCost || 0));
+  const estCost = isV2
+    ? ((p.summary?.v1IntCost !== undefined && p.summary?.v1IntCost !== null)
+        ? Number(p.summary.v1IntCost)
+        : (v1Snap ? Number(v1Snap.totalIntCost || 0) : Number(p.summary?.totalIntCost || 0)))
+    : Number(p.summary?.totalIntCost ?? p.summary?.v1IntCost ?? 0);
   const actualCost = isV2
     ? ((p.summary?.v2IntCost !== undefined && p.summary?.v2IntCost !== null) ? Number(p.summary.v2IntCost) : Number(p.summary?.totalIntCost || 0))
     : null;
   const adoptedCost = actualCost !== null ? actualCost : estCost;
 
-  const estMargin = (p.summary?.v1Margin !== undefined && p.summary?.v1Margin !== null)
-    ? Number(p.summary.v1Margin)
-    : (v1Snap ? Number(v1Snap.wemoMargin || 0) : Number(p.summary?.wemoMargin || 0));
+  const estMargin = isV2
+    ? ((p.summary?.v1Margin !== undefined && p.summary?.v1Margin !== null)
+        ? Number(p.summary.v1Margin)
+        : (v1Snap ? Number(v1Snap.wemoMargin || 0) : Number(p.summary?.wemoMargin || 0)))
+    : Number(p.summary?.wemoMargin ?? p.summary?.v1Margin ?? 0);
   const actualMargin = isV2
     ? ((p.summary?.v2Margin !== undefined && p.summary?.v2Margin !== null) ? Number(p.summary.v2Margin) : Number(p.summary?.wemoMargin || 0))
     : null;
@@ -624,16 +629,20 @@ export function renderProjectLibrary() {
       : Math.round(priceUntaxed * (1 + taxRate));
 
     const v1Snap = p.stateSnapshot?.v1Snapshot || null;
-    const estCost = (p.summary?.v1IntCost !== undefined && p.summary?.v1IntCost !== null)
-      ? Number(p.summary.v1IntCost)
-      : (v1Snap ? Number(v1Snap.totalIntCost || 0) : Number(p.summary?.totalIntCost || 0));
+    const estCost = isV2
+      ? ((p.summary?.v1IntCost !== undefined && p.summary?.v1IntCost !== null)
+          ? Number(p.summary.v1IntCost)
+          : (v1Snap ? Number(v1Snap.totalIntCost || 0) : Number(p.summary?.totalIntCost || 0)))
+      : Number(p.summary?.totalIntCost ?? p.summary?.v1IntCost ?? 0);
     const actualCost = isV2
       ? ((p.summary?.v2IntCost !== undefined && p.summary?.v2IntCost !== null) ? Number(p.summary.v2IntCost) : Number(p.summary?.totalIntCost || 0))
       : null;
 
-    const estMargin = (p.summary?.v1Margin !== undefined && p.summary?.v1Margin !== null)
-      ? Number(p.summary.v1Margin)
-      : (v1Snap ? Number(v1Snap.wemoMargin || 0) : Number(p.summary?.wemoMargin || 0));
+    const estMargin = isV2
+      ? ((p.summary?.v1Margin !== undefined && p.summary?.v1Margin !== null)
+          ? Number(p.summary.v1Margin)
+          : (v1Snap ? Number(v1Snap.wemoMargin || 0) : Number(p.summary?.wemoMargin || 0)))
+      : Number(p.summary?.wemoMargin ?? p.summary?.v1Margin ?? 0);
     const actualMargin = isV2
       ? ((p.summary?.v2Margin !== undefined && p.summary?.v2Margin !== null) ? Number(p.summary.v2Margin) : Number(p.summary?.wemoMargin || 0))
       : null;
