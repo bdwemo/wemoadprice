@@ -525,7 +525,7 @@ export function exportFilteredProjectsCSV() {
       '專案名稱', '客戶 / 代理商', '模式', '階段',
       '走期開始', '走期結束',
       '專案價 (含稅)', '專案價 (未稅)', 'WeMo 實際開票 (未稅)',
-      '預估成本 (V1)', '實際成本 (V2)', '採用成本',
+      '預估成本 (含稅)', '預估成本 (未稅)', '實際成本 (含稅)', '實際成本 (未稅)', '採用成本 (未稅)',
       'WeMo 毛利', '預估毛利率 (V1)', '實際毛利率 (V2)', '目前毛利率',
       '最後更新', '備註'
     ],
@@ -555,7 +555,9 @@ export function exportFilteredProjectsCSV() {
       m.priceTaxed,
       m.priceUntaxed,
       m.wemoInv,
+      Math.round(m.estCost * (1 + ((Number(ctx.appConfig.rules.split.taxRate) || 5) / 100))),
       m.estCost,
+      m.actualCost !== null ? Math.round(m.actualCost * (1 + ((Number(ctx.appConfig.rules.split.taxRate) || 5) / 100))) : '',
       m.actualCost !== null ? m.actualCost : '',
       m.adoptedCost,
       m.grossProfit,
@@ -572,7 +574,7 @@ export function exportFilteredProjectsCSV() {
   rows.push([
     `合計（共 ${filtered.length} 筆）`, '', '', '', '', '',
     sumTaxed, sumUntaxed, sumWemoInv,
-    '', '', sumCost,
+    '', '', '', '', sumCost,
     sumGp, '', '', `${fmtDec(avgMargin, 1)}%`,
     '', ''
   ]);
@@ -647,9 +649,12 @@ export function renderProjectLibrary() {
       ? ((p.summary?.v2Margin !== undefined && p.summary?.v2Margin !== null) ? Number(p.summary.v2Margin) : Number(p.summary?.wemoMargin || 0))
       : null;
 
-    const costCellHtml = actualCost !== null
-      ? `<div class="text-[11px] text-slate-400">預估 $${fmt(estCost)}</div><div class="font-bold ${actualCost > estCost ? 'text-rose-600' : (actualCost < estCost ? 'text-emerald-700' : 'text-blue-700')}">實際 $${fmt(actualCost)}</div>`
-      : `<div class="font-semibold text-slate-700">預估 $${fmt(estCost)}</div><div class="text-[11px] text-slate-400">實際 —</div>`;
+    const estCostTaxed = Math.round(estCost * (1 + taxRate));
+    const actualCostTaxed = actualCost !== null ? Math.round(actualCost * (1 + taxRate)) : null;
+
+    const costCellHtml = actualCostTaxed !== null
+      ? `<div class="text-[10px] text-slate-400">預估 $${fmt(estCostTaxed)}（未稅 $${fmt(estCost)}）</div><div class="font-bold ${actualCost > estCost ? 'text-rose-600' : (actualCost < estCost ? 'text-emerald-700' : 'text-blue-700')}">實際 $${fmt(actualCostTaxed)}</div><div class="text-[10px] text-slate-400">實際未稅 $${fmt(actualCost)}</div>`
+      : `<div class="font-bold text-slate-900">預估 $${fmt(estCostTaxed)}</div><div class="text-[10px] text-slate-400">未稅 $${fmt(estCost)}</div>`;
 
     const marginCellHtml = actualMargin !== null
       ? `<div class="text-[11px] text-slate-400">預估 ${fmtDec(estMargin, 1)}%</div><div class="font-bold ${actualMargin < estMargin ? 'text-rose-600' : 'text-emerald-700'}">實際 ${fmtDec(actualMargin, 1)}%</div>`
