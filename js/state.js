@@ -2,6 +2,13 @@
 // js/state.js — 全域常數、預設價目表、共用狀態 (ctx) 與格式化工具
 // =============================================================================
 
+
+export const PLATFORM_LINKS = {
+  voucher: 'https://bdwemo.github.io/wemovoucher/',
+  ad: 'https://bdwemo.github.io/wemoadprice/',
+  rental: 'https://bdwemo.github.io/wemorental/',
+};
+
 export const DEFAULT_GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbx4gCxjaM_HMDMEaNT2JtH8OJ4bl-_-XANpKfpImlzWSFcJgew2Hi4kd2scN4pRuP-bdw/exec';
 export const appId = typeof __app_id !== 'undefined' ? __app_id : 'wemo-ad-quotation';
 
@@ -307,6 +314,7 @@ export function createBlankState() {
     createdAt: null,
     updatedAt: null,
     projectName: '新廣告報價專案',
+    bundleCode: '',
     clientName: '',
     objective: '增加WeMo廣告營收',
     costNoteV1: '此為名目費用，最終將依實際費用計算',
